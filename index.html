@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Naoya Clicker: Projeção Zen'in</title>
+    <style>
+        body {
+            background-color: #080808;
+            color: #fff;
+            font-family: 'Arial', sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 10px;
+            overflow: hidden;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        #game-container { max-width: 450px; margin: auto; height: 100vh; display: flex; flex-direction: column; }
+        
+        .stats { background: rgba(20, 20, 20, 0.95); padding: 15px; border-bottom: 2px solid #ff0055; min-height: 120px; }
+        .money-display { font-size: 2rem; color: #00ffcc; font-weight: bold; }
+        
+        /* Balões de fala */
+        .dialog-box { margin-top: 10px; font-weight: bold; font-size: 0.9rem; }
+        #naoya-speech { color: #ff0055; text-transform: uppercase; display: block; }
+        #boss-speech { color: #aaa; font-style: italic; display: block; margin-top: 4px; }
+
+        #target {
+            width: 180px;
+            height: 180px;
+            margin: 20px auto;
+            background: #222;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.05s;
+            border: 4px solid #444;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+        }
+        #target:active { transform: scale(0.95); }
+        .panel-mode { border-color: #ff0055 !important; box-shadow: 0 0 30px #ff0055 !important; background: #300 !important; }
+        .toji-style { border-color: #6a0dad !important; color: #6a0dad !important; box-shadow: 0 0 15px #6a0dad; }
+
+        .electric-bubble {
+            position: absolute;
+            bottom: 70px;
+            width: 60px;
+            height: 60px;
+            background: #00e5ff;
+            border-radius: 50%;
+            box-shadow: 0 0 20px #00e5ff;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #000;
+            font-weight: bold;
+        }
+
+        .shop { background: #111; padding: 10px; border-radius: 10px; overflow-y: auto; flex-grow: 1; border: 1px solid #333; margin-top: 10px; }
+        button {
+            width: 100%; padding: 12px; margin: 5px 0;
+            background: #1a1a1a; border: 1px solid #00ffcc; color: #00ffcc;
+            border-radius: 5px; font-weight: bold; cursor: pointer;
+        }
+        button:disabled { border-color: #444; color: #444; background: #050505; cursor: default; }
+        .price { color: #ffcc00; display: block; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="stats">
+            <div class="money-display">R$ <span id="money">0.00</span></div>
+            <div id="lvl-txt">Lvl <span id="lvl">1</span> | Cliques: <span id="clicks-left">20</span></div>
+            <div class="dialog-box">
+                <span id="naoya-speech">"ACELERE!"</span>
+                <span id="boss-speech"></span>
+            </div>
+        </div>
+
+        <div id="target" onclick="handleClick()">Cookie</div>
+
+        <div class="shop">
+            <button id="up1" onclick="buyUpgrade(1)">24 Quadros (Painel 5x)<span class="price">$18.85</span></button>
+            <button id="up2" onclick="buyUpgrade(2)">Energia Mestre (6x)<span class="price">$65.25</span></button>
+            <button id="up3" onclick="buyUpgrade(3)">Maldição Total (20x)<span class="price">$142.10</span></button>
+            <button id="up4" onclick="buyUpgrade(4)">Multiquadros (35x)<span class="price">$490.00</span></button>
+            <button id="up5" onclick="buyUpgrade(5)">Chefe dos Hei (85x)<span class="price">$1.200,00</span></button>
+        </div>
+    </div>
+
+    <script>
+        let money = 0;
+        let lvl = 1;
+        let clicksForNextLvl = 20;
+        let comboCount = 0;
+        let isPanelMode = false;
+        let multiplier = 1;
+        let panelMultiplier = 2;
+        let bubbleSpeed = 3500;
+
+        const bosses = ["Toji", "Ryu Ishigori", "Itadori", "Sukuna", "Gojo", "Kenjaku"];
+
+        function updateDisplay() {
+            document.getElementById('money').innerText = money.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+            document.getElementById('lvl').innerText = lvl;
+            document.getElementById('clicks-left').innerText = clicksForNextLvl;
+            updateEnemy();
+            checkButtons();
+        }
+
+        function updateEnemy() {
+            const t = document.getElementById('target');
+            const bs = document.getElementById('boss-speech');
+            t.classList.remove('toji-style');
+
+            if (isPanelMode) { t.innerText = "PAINEL!"; return; }
+
+            if (lvl >= 22) {
+                let bossIdx = Math.floor((lvl - 22) / 10);
+                let currentBoss = bosses[bossIdx] || "Entidade";
+                t.innerText = currentBoss;
+
+                if (currentBoss === "Toji") {
+                    t.classList.add('toji-style');
+                    bs.style.color = "#6a0dad";
+                } else {
+                    bs.style.color = "#aaa";
+                }
+            } 
+            else if (lvl >= 10) t.innerText = "Maki";
+            else if (lvl >= 5) t.innerText = "Choso";
+            else t.innerText = "Cookie";
+        }
+
+        function triggerDialog() {
+            const naoya = document.getElementById('naoya-speech');
+            const boss = document.getElementById('boss-speech');
+            const currentEnemy = document.getElementById('target').innerText;
+
+            if (currentEnemy === "Toji") {
+                const nLines = ["TOJI-KUNNN", "DEIXE-ME SER SEU SERVO", "EWEW"];
+                const bLines = ["SAI PRA LÁ", "MIMADO", "ECA", "NÃO SUPORTO VOCÊ"];
+                naoya.innerText = `"${nLines[Math.floor(Math.random()*nLines.length)]}"`;
+                boss.innerText = `Toji: "${bLines[Math.floor(Math.random()*bLines.length)]}"`;
+            } 
+            else if (currentEnemy === "Maki") {
+                const nLines = ["VOCÊ NÃO É O TOJI-KUN!", "IMPOSTORA", "MULHER INGRATA", "HEHE MORRAAA"];
+                naoya.innerText = `"${nLines[Math.floor(Math.random()*nLines.length)]}"`;
+                boss.innerText = `Maki: "..."`;
+            }
+            else {
+                const generic = ["MUITO FÁCIL", "LENTO DEMAIS", "ACELERE!", "VOCÊ TEM CORAÇÃO?"];
+                naoya.innerText = `"${generic[Math.floor(Math.random()*generic.length)]}"`;
+                boss.innerText = "";
+            }
+        }
+
+        function handleClick() {
+            comboCount++;
+            let gain = 0.50 * multiplier;
+            if (isPanelMode) gain *= panelMultiplier;
+            money += gain;
+            clicksForNextLvl--;
+
+            if (Math.random() < 0.15) triggerDialog();
+
+            if (comboCount >= 5) {
+                comboCount = 0;
+                isPanelMode = Math.random() < 0.45;
+                document.getElementById('target').classList.toggle('panel-mode', isPanelMode);
+            }
+
+            if (clicksForNextLvl <= 0) {
+                lvl++;
+                clicksForNextLvl = 20;
+                if (bubbleSpeed > 1000) bubbleSpeed -= 100;
+            }
+            updateDisplay();
+        }
+
+        function spawnBubble() {
+            const b = document.createElement('div');
+            b.className = 'electric-bubble';
+            b.innerHTML = "<small>+$1,20</small>";
+            b.style.left = "-70px";
+            document.body.appendChild(b);
+
+            let start = null;
+            function move(ts) {
+                if (!start) start = ts;
+                let progress = (ts - start) / bubbleSpeed;
+                b.style.left = (-70 + (window.innerWidth + 140) * progress) + "px";
+                if (progress < 1) requestAnimationFrame(move); else b.remove();
+            }
+            requestAnimationFrame(move);
+
+            const collect = () => { money += 1.20; updateDisplay(); b.remove(); };
+            b.onclick = collect;
+            b.ontouchstart = (e) => { e.preventDefault(); collect(); };
+        }
+
+        setInterval(() => { if (Math.random() < 0.5) spawnBubble(); }, 3000);
+
+        // Sistema de Compra Corrigido
+        const prices = { 1: 18.85, 2: 65.25, 3: 142.10, 4: 490.00, 5: 1200.00 };
+        const bought = { 1: false, 2: false, 3: false, 4: false, 5: false };
+
+        function buyUpgrade(id) {
+            if (money >= prices[id] && !bought[id]) {
+                money -= prices[id];
+                bought[id] = true;
+                if (id === 1) panelMultiplier = 5;
+                if (id === 2) multiplier = 6;
+                if (id === 3) multiplier = 20;
+                if (id === 4) multiplier = 35;
+                if (id === 5) multiplier = 85;
+                
+                const btn = document.getElementById('up'+id);
+                btn.innerHTML = "ADQUIRIDO!";
+                btn.disabled = true;
+                updateDisplay();
+            }
+        }
+
+        function checkButtons() {
+            for (let id in prices) {
+                const btn = document.getElementById('up'+id);
+                if (!bought[id]) {
+                    btn.disabled = (money < prices[id]);
+                }
+            }
+        }
+
+        updateDisplay();
+    </script>
+</body>
+  </html>
+  
